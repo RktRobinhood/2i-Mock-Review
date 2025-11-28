@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>IB Math Rogue: Year 2</title>
+    <title>IB Math Rogue: Year 2 (Robust)</title>
     
     <!-- MathJax -->
     <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
@@ -167,7 +167,7 @@
 
 <div id="loader">
     <div style="font-size:3rem; margin-bottom:10px;">💾</div>
-    <div class="loader-text" id="loaderText">LOADING YEAR 2...</div>
+    <div class="loader-text" id="loaderText">LOADING...</div>
     <div class="loader-bar-box"><div class="loader-bar" id="loaderBar"></div></div>
 </div>
 
@@ -291,8 +291,7 @@ const defaultData = {
     unlockedGear: [0]
 };
 
-// New Save Key for Year 2
-let player = JSON.parse(localStorage.getItem('ibRogueYear2_v1')) || defaultData;
+let player = JSON.parse(localStorage.getItem('ibRogueY2_v18')) || defaultData;
 
 const statConfig = {
     hearts: { name: "Vitality", desc: "+1 Max Heart", max: 4, cost: [100, 250, 500, 1000] },
@@ -334,7 +333,7 @@ let freezeActive = false;
 
 /* --- LOADING SYSTEM --- */
 function fakeLoading(callback) {
-    const texts = ["LOADING YEAR 2 CURRICULUM...", "COMPILING CALCULUS...", "DERIVING FUNCTIONS...", "READY!"];
+    const texts = ["LOADING CURRICULUM...", "CHECKING INTEGRALS...", "AVOIDING DIV BY ZERO...", "READY!"];
     let step = 0;
     const bar = document.getElementById('loaderBar');
     const txt = document.getElementById('loaderText');
@@ -373,7 +372,7 @@ function initGame() {
     }
 }
 
-function save() { localStorage.setItem('ibRogueYear2_v1', JSON.stringify(player)); updateUI(); }
+function save() { localStorage.setItem('ibRogueY2_v18', JSON.stringify(player)); updateUI(); }
 
 function switchTab(tab) {
     ['stats','items','gear'].forEach(t => {
@@ -557,20 +556,21 @@ function nextQuestion() {
     if(questionDeck.length === 0) refillDeck();
     let type = questionDeck.pop(); 
     
-    let q = generateMath(type, bossState.active);
-    currentQ = q;
+    let result = generateMath(type, bossState.active);
+    currentQ = result;
 
     let mDiv = document.getElementById('mathQ');
-    mDiv.innerHTML = `$$ ${q.tex} $$`;
+    mDiv.innerHTML = `$$ ${result.tex} $$`;
     if(window.MathJax) MathJax.typesetPromise([mDiv]);
 
-    let opts = [q.ans, ...q.wrongs].sort(()=>Math.random()-0.5);
-    currentQ.correctIdx = opts.indexOf(q.ans);
+    // Setup options using the NEW unique generator
+    let options = getUniqueOptions(result.ans, result.wrongs);
+    currentQ.correctIdx = options.indexOf(result.ans.toString());
     
     for(let i=0; i<4; i++){
         let btn = document.getElementById('btn'+i);
         btn.classList.remove('vanish'); 
-        let txt = opts[i].toString();
+        let txt = options[i];
         
         if(txt.match(/[\^\\_=<>\/]/) || txt.includes('log') || txt.includes('ln') || txt.includes('cap') || txt.includes('sin') || txt.includes('int')) {
             btn.innerHTML = `\\( ${txt} \\)`;
@@ -677,33 +677,64 @@ function toMenu() {
     document.getElementById('menuScreen').classList.remove('hidden');
 }
 
-/* --- YEAR 2 MATH GENERATOR (CALC / TRIG / STATS) --- */
+/* --- MATH HELPER: Unique Options --- */
+function getUniqueOptions(correct, suggestedWrongs) {
+    let c = correct.toString();
+    let set = new Set();
+    set.add(c);
+    
+    // First try suggested wrongs
+    for(let w of suggestedWrongs) {
+        if(set.size >= 4) break;
+        set.add(w.toString());
+    }
+    
+    // If not enough, generate simple variations
+    let attempt = 0;
+    while(set.size < 4 && attempt < 50) {
+        attempt++;
+        let isNum = !isNaN(parseFloat(c)) && isFinite(c);
+        let val = isNum ? parseFloat(c) : 0;
+        let r = val + (Math.floor(Math.random() * 10) - 5);
+        if(r !== val) set.add(r.toString());
+        // String fallbacks if not number
+        if(!isNum) set.add(c + " "); // Cheesy unique string if desperate
+    }
+    
+    // Convert to array and shuffle
+    let arr = Array.from(set);
+    return arr.sort(() => Math.random() - 0.5);
+}
+
 function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
 function randNonZero(min, max) { let r = rand(min, max); return r===0 ? 1 : r; }
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function clean(num) { return parseFloat(num.toFixed(2)); } // Fix floating point
 
+/* --- YEAR 2 MATH GENERATOR --- */
 function generateMath(type, isHard) {
     let q = "", a = "", w = [];
     const scalar = isHard ? rand(2, 5) : 1;
 
     switch(type) {
-        // --- ALGEBRA & FUNCTIONS ---
-        case 1: // Log Laws (Harder)
+        case 1: // Log Laws
             let la=rand(2,5), lb=rand(2,5);
             q = `\\ln(${la}) + \\ln(${lb}) - \\ln(2)`;
-            a = `\\ln(${(la*lb)/2})`; w = [`\\ln(${la*lb-2})`, `${la*lb/2}`, `\\ln(${la+lb-2})`]; break;
+            let val1 = (la*lb)/2; 
+            a = `\\ln(${val1})`; 
+            w = [`\\ln(${la*lb-2})`, `${val1}`, `\\ln(${la+lb-2})`]; break;
         
-        case 2: // Binomial Term
-            let n = 4, r = 2; // Find term x^2 in (x+2)^4
-            // term is 4C2 * x^2 * 2^2 = 6 * 4 = 24
+        case 2: // Binomial
             let bCoeff = rand(2,3);
             q = `\\text{Coeff of } x^2 \\text{ in } (x+${bCoeff})^4`;
-            a = 6 * bCoeff*bCoeff; w = [bCoeff*4, 12*bCoeff, 6*bCoeff]; break;
+            let binAns = 6 * bCoeff*bCoeff;
+            a = binAns; w = [bCoeff*4, 12*bCoeff, binAns+6]; break;
         
-        case 3: // Infinite Geometric
+        case 3: // Infinite Geo
             let top = 12; let ratio = isHard ? -0.5 : 0.5;
             q = `S_{\\infty} \\text{ for } ${top}, ${top*ratio}, ...`;
-            a = top / (1-ratio); w = [top*2, top/ratio, top*(1-ratio)]; break;
+            let infAns = top / (1-ratio);
+            a = infAns; w = [top*2, top/ratio, top*(1-ratio)]; break;
 
         case 4: // Inverse (Rational)
             let ra = rand(2,5);
@@ -713,15 +744,15 @@ function generateMath(type, isHard) {
         case 5: // Composite
             let g = rand(2,5);
             q = `f(x)=x^2, g(x)=x-${g}. \\text{ Find } f(g(3))`;
-            let val = (3-g); a = val*val; w = [val*val+g, 3*3-g, g*g]; break;
+            let val = (3-g); let compAns = val*val; 
+            a = compAns; w = [val*val+g, 3*3-g, g*g]; break;
 
         case 6: // Transformations
             let shift = rand(2,5);
             q = `y=f(x) \\to y=f(x-${shift}). \\text{ Translation?}`;
             a = `\\binom{${shift}}{0}`; w = [`\\binom{-${shift}}{0}`, `\\binom{0}{${shift}}`, `\\text{Stretch } ${shift}`]; break;
 
-        // --- TRIGONOMETRY ---
-        case 7: // Exact Value (Quadrant 2)
+        case 7: // Exact Value
             q = `\\cos(120^{\\circ})`;
             a = `-0.5`; w = [`0.5`, `-\\frac{\\sqrt{3}}{2}`, `\\frac{\\sqrt{3}}{2}`]; break;
 
@@ -734,26 +765,24 @@ function generateMath(type, isHard) {
             a = `30^{\\circ}`; w = [`60^{\\circ}`, `45^{\\circ}`, `90^{\\circ}`]; break;
 
         case 10: // Sine Rule
-            // sinA/a = sinB/b. sin90/x = sin30/5 -> 1/x = 0.5/5 -> x=10
-            q = `\\triangle ABC: A=30^{\\circ}, a=5, B=90^{\\circ}. \\text{ Find } b`;
+            q = `\\triangle: A=30^{\\circ}, a=5, B=90^{\\circ}. \\text{ Find } b`;
             a = 10; w = [5, 2.5, 7.5]; break;
 
-        case 11: // Cosine Rule (Side)
-            // c^2 = a^2+b^2 - 2ab cosC. a=3,b=4,C=90. c=5
+        case 11: // Cosine Rule
             q = `\\triangle: a=3, b=4, C=90^{\\circ}. \\text{ Find } c`;
             a = 5; w = [7, 25, 12]; break;
 
         case 12: // Sector Area
-            let rad = rand(2,4), ang = 2; // radians
-            q = `r=${rad}, \\theta=${ang}^c. \\text{ Area } = \\frac{1}{2}r^2\\theta`;
-            a = 0.5 * rad*rad * ang; w = [rad*ang, rad*rad*ang, rad+ang]; break;
+            let rad = rand(2,4), ang = 2; 
+            q = `r=${rad}, \\theta=${ang}^c. \\text{ Area?}`;
+            let sArea = 0.5 * rad*rad * ang;
+            a = sArea; w = [rad*ang, rad*rad*ang, rad+ang]; break;
 
         case 13: // Period
             let B = rand(2,4);
             q = `\\text{Period of } y=\\cos(${B}x)`;
             a = `\\frac{360^{\\circ}}{${B}}`; w = [`${360*B}^{\\circ}`, `360^{\\circ}`, `${B}^{\\circ}`]; break;
 
-        // --- CALCULUS (DIFF) ---
         case 14: // Power Rule
             let p = rand(3,5);
             q = `\\frac{d}{dx}(x^${p} - 2x)`;
@@ -765,7 +794,6 @@ function generateMath(type, isHard) {
             a = `${2*inner}(2x+1)^${inner-1}`; w = [`${inner}(2x+1)^${inner-1}`, `(2x+1)^${inner+1}`, `2(2x+1)`]; break;
 
         case 16: // Deriv at point
-            // f(x)=x^2. f'(3) = 6
             let pt = rand(2,4);
             q = `f(x)=x^2. \\text{ Find } f'(${pt})`;
             a = 2*pt; w = [pt*pt, 2, pt]; break;
@@ -776,7 +804,6 @@ function generateMath(type, isHard) {
             a = 2*tm; w = [tm*tm, 1, 0]; break;
 
         case 18: // Stationary Point
-            // f'(x) = 2x - 4 = 0 -> x=2
             let root = rand(2,5)*2;
             q = `x \\text{ coord of min/max: } y=x^2 - ${root}x`;
             a = root/2; w = [root, 0, -root]; break;
@@ -785,18 +812,16 @@ function generateMath(type, isHard) {
             q = `f(x)=x^3. \\text{ Find } f''(x)`;
             a = `6x`; w = [`3x^2`, `x`, `6`]; break;
 
-        case 20: // Kinematics (s -> v)
+        case 20: // Kinematics
             let t = rand(2,4);
             q = `s(t) = t^2 + t. \\text{ Find } v(${t})`;
             a = 2*t + 1; w = [t*t+t, 2*t, 2]; break;
 
-        // --- STATISTICS (PROB) ---
         case 21: // Independent
             q = `P(A)=0.4, P(B)=0.5. \\text{ Indep. Find } P(A \\cap B)`;
             a = 0.2; w = [0.9, 0.1, 0.5]; break;
 
         case 22: // Conditional
-            // P(A|B) = P(AnB)/P(B). let P(AnB)=0.2, P(B)=0.5
             q = `P(A \\cap B)=0.2, P(B)=0.5. \\text{ Find } P(A|B)`;
             a = 0.4; w = [0.1, 0.7, 0.25]; break;
 
@@ -805,7 +830,6 @@ function generateMath(type, isHard) {
             a = 0.7; w = [0.12, 0.1, 0]; break;
 
         case 24: // Expected Value
-            // x: 1, 2. P: 0.5, 0.5. E = 1.5
             q = `X \\in \\{1,2\\}, P(X=x)=0.5. \\text{ Find } E(X)`;
             a = 1.5; w = [1, 2, 3]; break;
 
@@ -814,11 +838,10 @@ function generateMath(type, isHard) {
             a = `1/6`; w = [`1/5`, `1`, `1/3`]; break;
 
         case 26: // Mean
-            q = `\\text{Mean of } 2, 4, 6, ${rand(8,10)}`;
-            let d4 = parseInt(q.split(',')[3]);
+            let d4 = rand(8,10);
+            q = `\\text{Mean of } 2, 4, 6, ${d4}`;
             a = (12+d4)/4; w = [a+1, a-1, 12]; break;
 
-        // --- MISC HARDER ---
         case 27: // Rational Exp
             q = `8^{-2/3}`;
             a = `1/4`; w = [`4`, `-4`, `1/2`]; break;
@@ -833,7 +856,6 @@ function generateMath(type, isHard) {
 
         case 30: // Log Eq
             q = `\\log_2(x) + \\log_2(2) = 3`;
-            // log2(2x) = 3 -> 2x = 8 -> x=4
             a = 4; w = [2, 6, 8]; break;
     }
     return { tex: q, ans: a, wrongs: w };
